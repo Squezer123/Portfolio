@@ -26,7 +26,7 @@ if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login/');
           <div class="wide"><label>URL obrazka okładkowego (opcjonalnie)</label><input name="cover_image" type="url" placeholder="https://..." /></div>
         </div>
         <label class="check"><input name="published" type="checkbox" /> Opublikuj wpis</label>
-        <div class="buttons"><button type="submit" id="save">Zapisz wpis</button><button type="button" id="reset" class="secondary">Wyczyść formularz</button></div>
+        <div class="buttons"><button type="submit" id="save">Zapisz wpis</button><button type="button" id="clear-form" class="secondary">Wyczyść formularz</button></div>
         <p id="status" role="status" aria-live="polite"></p>
       </form>
     </section>
@@ -43,10 +43,16 @@ if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login/');
   let posts: any[] = [];
   const value = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value;
   const set = (name: string, val: string) => ((form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value = val || '');
-  const reset = () => { form.reset(); set('id',''); editorTitle.textContent = 'Dodaj nowy wpis'; status.textContent = ''; };
+  // Use the native prototype method: form controls can shadow form.reset().
+  const resetForm = () => { HTMLFormElement.prototype.reset.call(form); set('id',''); editorTitle.textContent = 'Dodaj nowy wpis'; status.textContent = ''; };
   const load = async () => {
     const response = await fetch('/api/admin/posts');
     if (response.status === 401) { location.href = '/admin/login/'; return; }
+    if (!response.ok) {
+      const payload = await response.json().catch(() => ({}));
+      list.textContent = payload.error || `Nie udało się pobrać wpisów (HTTP ${response.status}).`;
+      return;
+    }
     posts = await response.json();
     list.replaceChildren();
     if (!posts.length) { list.textContent = 'Nie ma jeszcze żadnych wpisów.'; return; }
@@ -66,8 +72,14 @@ if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login/');
       const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Usuń';
       del.addEventListener('click', async () => {
         if (!confirm(`Usunąć wpis „${post.title_pl}”?`)) return;
-        const result = await fetch(`/api/admin/posts/${post.id}`, {method:'DELETE'});
-        if (result.ok) load(); else status.textContent = 'Nie udało się usunąć wpisu.';
+        del.disabled = true;
+        try {
+          // Use POST for deletion: some edge/firewall configurations reject DELETE requests.
+          const result = await fetch(`/api/admin/posts/${post.id}/delete`, {method:'POST', headers:{'Accept':'application/json'}});
+          const payload = await result.json().catch(() => ({}));
+          if (result.ok) { status.textContent = 'Wpis został usunięty.'; await load(); }
+          else { status.textContent = payload.error || `Nie udało się usunąć wpisu (HTTP ${result.status}).`; del.disabled = false; }
+        } catch { status.textContent = 'Błąd połączenia. Spróbuj ponownie.'; del.disabled = false; }
       });
       actions.append(edit, del); row.append(info, actions); list.append(row);
     });
@@ -112,11 +124,11 @@ if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login/');
     const response = await fetch(id ? `/api/admin/posts/${id}` : '/api/admin/posts', {
       method: id ? 'PATCH' : 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body),
     });
-    const result = await response.json();
-    status.textContent = response.ok ? 'Wpis został zapisany.' : (result.error || 'Wystąpił błąd.');
-    if (response.ok) { reset(); load(); }
+    const result = await response.json().catch(() => ({}));
+    status.textContent = response.ok ? 'Wpis został zapisany.' : (result.error || `Wystąpił błąd (HTTP ${response.status}).`);
+    if (response.ok) { resetForm(); load(); }
   });
-  document.querySelector('#reset')?.addEventListener('click', reset);
+  document.querySelector('#clear-form')?.addEventListener('click', resetForm);
   document.querySelector('#logout')?.addEventListener('click', async () => {
     await fetch('/api/admin/logout', {method:'POST'}); location.href = '/admin/login/';
   });

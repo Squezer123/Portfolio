@@ -64,3 +64,19 @@ W panelu można tworzyć, edytować, publikować i usuwać wpisy. Treść wpisó
 - Dla produkcji dodaj limit prób logowania (np. Vercel Firewall / rate limiting) i skonfiguruj własną domenę.
 - Ten panel jest celowo prosty: nie ma uploadu plików. Okładkę podaje się jako URL publicznego obrazka.
 - Wersje językowe jednego artykułu są edytowane razem w jednym formularzu.
+
+## Aktualizacja panelu administratora
+
+Usuwanie wpisów jest realizowane przez chroniony endpoint `POST /api/admin/posts/:id/delete` zamiast żądania HTTP `DELETE`. Zmiana omija blokady niektórych konfiguracji firewall/WAF dla metody DELETE. Sesja administratora jest nadal sprawdzana po stronie serwera przed wykonaniem zapytania do Neon.
+
+Po aktualizacji uruchom `npm install` oraz `npm run build`, a następnie wypchnij zmiany do gałęzi `main`, aby Vercel wdrożył nową wersję.
+
+## Ważne po pobraniu tej paczki
+
+1. Używaj Node.js 22 (wersja jest wskazana w `.nvmrc` i `package.json`).
+2. Skopiuj lokalne zmienne z Vercel do `.env` tylko na własnym komputerze; nie commituj `.env` do GitHuba. Wzór znajduje się w `.env.example`.
+3. W folderze projektu wykonaj `npm install`, a następnie `npm run build`.
+4. `npm install` wygeneruje świeży `package-lock.json` z przypiętą wersją `sanitize-html`.
+5. Wypchnij wszystkie zmiany do gałęzi `main`, aby Vercel wdrożył poprawiony projekt.
+
+Nie trzeba zmieniać tabel w Neon ani usuwać istniejących rekordów.
