@@ -16,7 +16,7 @@
     "@neondatabase/serverless": "^1.0.2",
     "bcryptjs": "^3.0.2",
     "marked": "^15.0.12",
-    "sanitize-html": "^2.17.0"
+    "sanitize-html": "2.17.5"
   },
   "devDependencies": {}
 }
