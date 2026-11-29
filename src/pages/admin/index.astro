@@ -1,0 +1,115 @@
+---
+import Layout from '../../layouts/Layout.astro';
+import { isAdmin } from '../../lib/auth';
+export const prerender = false;
+if (!isAdmin(Astro.cookies)) return Astro.redirect('/admin/login/');
+---
+<Layout title="Panel bloga | KK Projects" description="Zarządzanie wpisami na blogu KK Projects.">
+  <main class="admin">
+    <header class="top">
+      <div><p class="eyebrow">KK PROJECTS / BLOG</p><h1>Panel bloga</h1></div>
+      <div class="top-actions"><a href="/blog/">Zobacz blog ↗</a><button id="logout" class="secondary">Wyloguj</button></div>
+    </header>
+    <section class="editor">
+      <h2 id="editor-title">Dodaj nowy wpis</h2>
+      <form id="post-form">
+        <input type="hidden" name="id" />
+        <div class="grid">
+          <div><label>Tytuł (PL) *</label><input name="title_pl" required /></div>
+          <div><label>Title (EN) *</label><input name="title_en" required /></div>
+          <div><label>Slug (PL) *</label><input name="slug_pl" placeholder="moj-wpis" required /></div>
+          <div><label>Slug (EN) *</label><input name="slug_en" placeholder="my-post" required /></div>
+          <div><label>Krótki opis (PL)</label><textarea name="excerpt_pl" rows="2"></textarea></div>
+          <div><label>Excerpt (EN)</label><textarea name="excerpt_en" rows="2"></textarea></div>
+          <div class="wide"><label>Treść (PL) – Markdown *</label><textarea name="content_pl" rows="10" required placeholder="# Nagłówek&#10;&#10;Treść wpisu..."></textarea></div>
+          <div class="wide"><label>Content (EN) – Markdown *</label><textarea name="content_en" rows="10" required placeholder="# Heading&#10;&#10;Post content..."></textarea></div>
+          <div class="wide"><label>URL obrazka okładkowego (opcjonalnie)</label><input name="cover_image" type="url" placeholder="https://..." /></div>
+        </div>
+        <label class="check"><input name="published" type="checkbox" /> Opublikuj wpis</label>
+        <div class="buttons"><button type="submit" id="save">Zapisz wpis</button><button type="button" id="reset" class="secondary">Wyczyść formularz</button></div>
+        <p id="status" role="status" aria-live="polite"></p>
+      </form>
+    </section>
+    <section class="posts">
+      <h2>Wpisy</h2><div id="post-list">Ładowanie wpisów…</div>
+    </section>
+  </main>
+</Layout>
+<script>
+  const form = document.querySelector<HTMLFormElement>('#post-form')!;
+  const list = document.querySelector<HTMLElement>('#post-list')!;
+  const status = document.querySelector<HTMLElement>('#status')!;
+  const editorTitle = document.querySelector<HTMLElement>('#editor-title')!;
+  let posts: any[] = [];
+  const value = (name: string) => (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value;
+  const set = (name: string, val: string) => ((form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement).value = val || '');
+  const reset = () => { form.reset(); set('id',''); editorTitle.textContent = 'Dodaj nowy wpis'; status.textContent = ''; };
+  const load = async () => {
+    const response = await fetch('/api/admin/posts');
+    if (response.status === 401) { location.href = '/admin/login/'; return; }
+    posts = await response.json();
+    list.replaceChildren();
+    if (!posts.length) { list.textContent = 'Nie ma jeszcze żadnych wpisów.'; return; }
+    posts.forEach((post) => {
+      const row = document.createElement('article'); row.className = 'post-row';
+      const info = document.createElement('div');
+      const heading = document.createElement('strong'); heading.textContent = post.title_pl;
+      const detail = document.createElement('p'); detail.textContent = `${post.slug_pl} · ${post.published ? 'Opublikowany' : 'Szkic'}`;
+      info.append(heading, detail);
+      const actions = document.createElement('div'); actions.className = 'row-actions';
+      const edit = document.createElement('button'); edit.className = 'secondary'; edit.textContent = 'Edytuj';
+      edit.addEventListener('click', () => {
+        ['id','slug_pl','slug_en','title_pl','title_en','excerpt_pl','excerpt_en','content_pl','content_en','cover_image'].forEach((key) => set(key, post[key] || ''));
+        (form.elements.namedItem('published') as HTMLInputElement).checked = post.published;
+        editorTitle.textContent = 'Edytuj wpis'; window.scrollTo({top:0,behavior:'smooth'});
+      });
+      const del = document.createElement('button'); del.className = 'danger'; del.textContent = 'Usuń';
+      del.addEventListener('click', async () => {
+        if (!confirm(`Usunąć wpis „${post.title_pl}”?`)) return;
+        const result = await fetch(`/api/admin/posts/${post.id}`, {method:'DELETE'});
+        if (result.ok) load(); else status.textContent = 'Nie udało się usunąć wpisu.';
+      });
+      actions.append(edit, del); row.append(info, actions); list.append(row);
+    });
+  };
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault(); status.textContent = 'Zapisywanie…';
+    const body: Record<string, unknown> = {};
+    ['slug_pl','slug_en','title_pl','title_en','excerpt_pl','excerpt_en','content_pl','content_en','cover_image'].forEach((key) => body[key] = value(key));
+    body.published = (form.elements.namedItem('published') as HTMLInputElement).checked;
+    const id = value('id');
+    const response = await fetch(id ? `/api/admin/posts/${id}` : '/api/admin/posts', {
+      method: id ? 'PATCH' : 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body),
+    });
+    const result = await response.json();
+    status.textContent = response.ok ? 'Wpis został zapisany.' : (result.error || 'Wystąpił błąd.');
+    if (response.ok) { reset(); load(); }
+  });
+  document.querySelector('#reset')?.addEventListener('click', reset);
+  document.querySelector('#logout')?.addEventListener('click', async () => {
+    await fetch('/api/admin/logout', {method:'POST'}); location.href = '/admin/login/';
+  });
+  load();
+</script>
+<style>
+  .admin{max-width:1180px;margin:0 auto;padding:110px var(--gutter) 100px}
+  .top{display:flex;justify-content:space-between;align-items:end;gap:24px;margin-bottom:48px}
+  .eyebrow{font-size:12px;letter-spacing:.14em;color:var(--accent);font-weight:700}
+  h1{font-size:clamp(2.6rem,6vw,4.5rem);margin-top:12px}
+  h2{font-size:1.8rem;margin-bottom:24px}
+  .top-actions,.buttons,.row-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+  .top-actions a{color:var(--accent)}
+  .editor,.posts{border:1px solid var(--border);padding:clamp(20px,4vw,36px);margin-bottom:28px;background:#1b1b1b}
+  .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}
+  .grid>div{display:grid;gap:8px}.grid .wide{grid-column:1/-1}
+  label{font-size:13px;color:var(--muted)}
+  input:not([type=checkbox]),textarea{width:100%;padding:12px;background:#111;border:1px solid var(--border);color:var(--text);font:inherit;border-radius:0}
+  textarea{resize:vertical}.check{display:flex;gap:10px;align-items:center;margin:20px 0}
+  button{padding:11px 16px;border:1px solid transparent;background:var(--text);color:var(--bg);font:inherit;font-weight:700;cursor:pointer}
+  button.secondary{background:transparent;color:var(--text);border-color:var(--border)}
+  button.danger{background:transparent;color:#ff9b9b;border-color:#754444}
+  #status{min-height:1.5em;color:var(--accent);margin-top:14px}
+  .post-row{display:flex;justify-content:space-between;align-items:center;gap:20px;padding:18px 0;border-top:1px solid var(--border)}
+  .post-row p{font-size:13px;color:var(--muted);margin-top:5px}
+  @media(max-width:700px){.top{align-items:start;flex-direction:column}.grid{grid-template-columns:1fr}.grid .wide{grid-column:auto}.post-row{align-items:start;flex-direction:column}}
+</style>
