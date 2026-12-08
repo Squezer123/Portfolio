@@ -4,6 +4,8 @@ import { getLang, useTranslations } from '../i18n/utils';
 
 const t = useTranslations(getLang(Astro.currentLocale));
 const email = t('contact.email');
+// Klucz z .env (lokalnie) lub ze zmiennych środowiskowych Vercela
+const accessKey = import.meta.env.PUBLIC_WEB3FORMS_ACCESS_KEY;
 ---
 
 <section class="contact" id="contact">
@@ -16,14 +18,33 @@ const email = t('contact.email');
   <div class="body indent">
     <a class="mail" href={`mailto:${email}`}>{email}</a>
 
-    <form class="form" novalidate data-status={t('contact.status')}>
+    <form
+      class="form"
+      action="https://api.web3forms.com/submit"
+      method="POST"
+      data-sending={t('contact.sending')}
+      data-success={t('contact.success')}
+      data-error={t('contact.error')}
+    >
+      <input type="hidden" name="access_key" value={accessKey} />
+      <input type="hidden" name="subject" value="Nowa wiadomość z KK Projects" />
+      <!-- pułapka na boty -->
+      <input type="checkbox" name="botcheck" class="hp" tabindex="-1" autocomplete="off" />
+
       <div class="field">
         <label for="name">{t('contact.name')}</label>
         <input id="name" name="name" type="text" autocomplete="name" required />
       </div>
       <div class="field">
         <label for="email">{t('contact.mail')}</label>
-        <input id="email" name="email" type="email" autocomplete="email" required />
+        <input
+          id="email"
+          name="email"
+          type="email"
+          autocomplete="email"
+          pattern=".+@.+\..+"
+          required
+        />
       </div>
       <div class="field full">
         <label for="message">{t('contact.message')}</label>
@@ -38,12 +59,34 @@ const email = t('contact.email');
 </section>
 
 <script>
-  // Formularz nie ma jeszcze backendu — na razie tylko pokazuje komunikat.
-  document.querySelectorAll<HTMLFormElement>('form[data-status]').forEach((form) => {
-    form.addEventListener('submit', (event) => {
+  document.querySelectorAll<HTMLFormElement>('form[data-success]').forEach((form) => {
+    form.addEventListener('submit', async (event) => {
       event.preventDefault();
+
       const status = form.querySelector<HTMLElement>('.status');
-      if (status) status.textContent = form.dataset.status ?? '';
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      if (!status || !button) return;
+
+      button.disabled = true;
+      status.textContent = form.dataset.sending ?? '';
+
+      try {
+        const response = await fetch(form.action, {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          body: new FormData(form),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.message);
+
+        form.reset();
+        status.textContent = form.dataset.success ?? '';
+      } catch (error) {
+        console.error('Contact form:', error);
+        status.textContent = form.dataset.error ?? '';
+      } finally {
+        button.disabled = false;
+      }
     });
   });
 </script>
@@ -136,6 +179,15 @@ const email = t('contact.email');
   .status {
     font-size: 14px;
     color: var(--muted);
+  }
+
+  .hp {
+    display: none;
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
   }
 
   @media (max-width: 600px) {
