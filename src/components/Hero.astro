@@ -5,16 +5,16 @@ const t = useTranslations(getLang(Astro.currentLocale));
 ---
 
 <section class="hero" id="home">
-  <aside class="meta">
+  <aside class="meta rise" style="--i: 0">
     <span class="line" aria-hidden="true"></span>
     <p class="role">{t('hero.role')}</p>
     <p class="status"><span class="pulse" aria-hidden="true"></span>{t('hero.status')}</p>
   </aside>
 
   <div class="content">
-    <h1>{t('hero.title')}</h1>
-    <p class="lead">{t('hero.lead')}</p>
-    <div class="actions">
+    <h1 class="rise" style="--i: 1">{t('hero.title')}</h1>
+    <p class="lead rise" style="--i: 2">{t('hero.lead')}</p>
+    <div class="actions rise" style="--i: 3">
       <a href="#projects" class="btn">{t('hero.work')}</a>
       <a href="#contact" class="link">{t('hero.contact')}</a>
     </div>
@@ -62,6 +62,23 @@ const t = useTranslations(getLang(Astro.currentLocale));
     height: 7px;
     border-radius: 50%;
     background: var(--accent);
+    animation: pulse 2.4s ease-out infinite;
+  }
+
+  @keyframes pulse {
+    0% {
+      box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.55);
+    }
+    70%,
+    100% {
+      box-shadow: 0 0 0 9px rgba(229, 72, 77, 0);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .pulse {
+      animation: none;
+    }
   }
 
   .content {
@@ -97,11 +114,14 @@ const t = useTranslations(getLang(Astro.currentLocale));
     color: var(--bg);
     font-size: 15px;
     font-weight: 500;
-    transition: opacity 0.2s ease;
+    transition:
+      opacity 0.2s ease,
+      transform 0.3s var(--ease-out);
   }
 
   .btn:hover {
     opacity: 0.85;
+    transform: translateY(-2px);
   }
 
   .link {
@@ -109,6 +129,14 @@ const t = useTranslations(getLang(Astro.currentLocale));
     font-weight: 700;
     border-bottom: 1px solid var(--text);
     padding-bottom: 1px;
+    transition:
+      color 0.2s ease,
+      border-color 0.2s ease;
+  }
+
+  .link:hover {
+    color: var(--accent);
+    border-color: var(--accent);
   }
 
   @media (max-width: 860px) {

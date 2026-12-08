@@ -4,11 +4,22 @@ import { getLang, useTranslations } from '../i18n/utils';
 
 const t = useTranslations(getLang(Astro.currentLocale));
 
-const stats = [
+// wartość w tłumaczeniach, np. "2+", "5+", "100%" -> liczba docelowa + przyrostek
+const rawStats = [
   { value: t('about.stat1.value'), label: t('about.stat1.label') },
   { value: t('about.stat2.value'), label: t('about.stat2.label') },
   { value: t('about.stat3.value'), label: t('about.stat3.label') },
 ];
+
+const socials = [
+  { name: 'LinkedIn', href: 'https://www.linkedin.com/in/kkordiukiewicz/' },
+  { name: 'Facebook', href: 'https://www.facebook.com/profile.php?id=61596553871158' },
+];
+
+const stats = rawStats.map((stat) => {
+  const [, target = '0', suffix = ''] = stat.value.match(/^(\d+)(.*)$/) ?? [];
+  return { ...stat, target, suffix };
+});
 ---
 
 <section class="about" id="about">
@@ -16,22 +27,85 @@ const stats = [
 
   <div class="body indent">
     <div class="text">
-      <p>{t('about.p1')}</p>
-      <p>{t('about.p2')}</p>
+      <p data-reveal>{t('about.p1')}</p>
+      <p data-reveal style="--reveal-delay: 120ms">{t('about.p2')}</p>
+
+      <p class="social" data-reveal style="--reveal-delay: 240ms">
+        <span>{t('about.follow')}</span>
+        {
+          socials.map((item) => (
+            <a href={item.href} target="_blank" rel="noopener noreferrer">
+              {item.name}
+            </a>
+          ))
+        }
+      </p>
     </div>
 
     <dl class="stats">
       {
-        stats.map((stat) => (
-          <div class="stat">
+        stats.map((stat, i) => (
+          <div class="stat" data-reveal style={`--reveal-delay: ${i * 150}ms`}>
             <dt>{stat.label}</dt>
-            <dd>{stat.value}</dd>
+            <dd>
+              <span class="count" data-target={stat.target} data-suffix={stat.suffix}>
+                {stat.value}
+              </span>
+            </dd>
           </div>
         ))
       }
     </dl>
   </div>
 </section>
+
+<script>
+  // Licznik: po wejściu w widok liczby rosną od 0 do wartości docelowej
+  const counters = document.querySelectorAll<HTMLElement>('.count[data-target]');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const DURATION = 2000;
+
+  const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3);
+
+  const render = (el: HTMLElement, value: number) => {
+    el.textContent = `${Math.round(value)}${el.dataset.suffix ?? ''}`;
+  };
+
+  const run = (el: HTMLElement, delay: number) => {
+    const target = Number(el.dataset.target ?? 0);
+    const begin = performance.now() + delay;
+
+    const frame = (now: number) => {
+      const progress = Math.min(Math.max((now - begin) / DURATION, 0), 1);
+      render(el, target * easeOutCubic(progress));
+      if (progress < 1) requestAnimationFrame(frame);
+    };
+
+    requestAnimationFrame(frame);
+  };
+
+  if (!reduce && 'IntersectionObserver' in window) {
+    // start od zera (bez JS zostaje wartość końcowa z HTML)
+    counters.forEach((el) => render(el, 0));
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const el = entry.target as HTMLElement;
+          // lekkie opóźnienie, żeby licznik szedł razem z pojawianiem się kafelka
+          const stat = el.closest<HTMLElement>('.stat');
+          const delay = parseInt(stat?.style.getPropertyValue('--reveal-delay') ?? '0', 10) || 0;
+          run(el, delay);
+          observer.unobserve(el);
+        });
+      },
+      { threshold: 0.6 }
+    );
+
+    counters.forEach((el) => observer.observe(el));
+  }
+</script>
 
 <style>
   .about {
@@ -55,6 +129,30 @@ const stats = [
     color: var(--muted);
   }
 
+  .text .social {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 8px 24px;
+    font-size: 15px;
+    line-height: 1.5;
+  }
+
+  .social a {
+    font-weight: 700;
+    color: var(--text);
+    border-bottom: 1px solid var(--text);
+    padding-bottom: 1px;
+    transition:
+      color 0.2s ease,
+      border-color 0.2s ease;
+  }
+
+  .social a:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
   .stats {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -72,6 +170,7 @@ const stats = [
 
   dd {
     margin: 0;
+    font-variant-numeric: tabular-nums;
     font-size: clamp(2rem, 4vw, 3rem);
     font-weight: 700;
     letter-spacing: -0.03em;

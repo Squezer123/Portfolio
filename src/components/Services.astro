@@ -17,7 +17,7 @@ const t = useTranslations(lang);
   <ol class="list indent">
     {
       services.map((service, i) => (
-        <li class="row">
+        <li class="row" data-reveal style={`--reveal-delay: ${i * 90}ms`}>
           <span class="num">{String(i + 1).padStart(2, '0')}</span>
           <h3>{service.title[lang]}</h3>
           <p>{service.text[lang]}</p>
@@ -46,6 +46,14 @@ const t = useTranslations(lang);
     align-items: baseline;
     padding: 32px 0;
     border-bottom: 1px solid rgba(244, 242, 237, 0.12);
+  }
+
+  .row h3 {
+    transition: transform 0.4s var(--ease-out);
+  }
+
+  .row:hover h3 {
+    transform: translateX(8px);
   }
 
   .num {
